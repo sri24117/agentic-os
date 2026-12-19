@@ -11,15 +11,21 @@ from contextlib import asynccontextmanager
 from decimal import Decimal
 from typing import Annotated, Any
 
-from fastapi import Depends, FastAPI, HTTPException, Request, status
+from datetime import date, datetime
+from pathlib import Path
+
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, status
+from fastapi.responses import FileResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from pydantic import BaseModel, Field
-from sqlalchemy import text
+from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from core.agent import Agent, AgentError
 from core.config import Settings, get_settings
 from core.db import make_engine, make_session_factory
+from core.models import TASK_STATUSES, TRACKS, AgentRun, Task
 from core.recorder import DbRecorder
 from core.tool_library import registry
 from core.tools import ToolContext
@@ -110,6 +116,52 @@ class RunResponse(BaseModel):
     tool_calls: list[ToolCallOut]
 
 
+class TaskOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    title: str
+    track: str
+    status: str
+    priority: int
+    due_date: date | None
+    notes: str | None
+
+
+class ToolCallLogOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    turn: int
+    tool_name: str
+    input: Any
+    output: str
+    is_error: bool
+    duration_ms: int
+
+
+class RunOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    agent_name: str
+    model: str
+    status: str
+    input_text: str
+    output_text: str | None
+    stop_reason: str | None
+    turns: int
+    input_tokens: int
+    output_tokens: int
+    cost_usd: Decimal | None
+    started_at: datetime
+    finished_at: datetime | None
+
+
+class RunDetailOut(RunOut):
+    error: str | None
+    tool_calls: list[ToolCallLogOut]
+
+
 class ToolOut(BaseModel):
     name: str
     description: str
@@ -118,6 +170,15 @@ class ToolOut(BaseModel):
 
 
 # --- routes -------------------------------------------------------------------
+
+STATIC_DIR = Path(__file__).parent / "static"
+
+
+@app.get("/", include_in_schema=False)
+async def ui() -> FileResponse:
+    """The web UI. It asks for APP_API_TOKEN in the page and calls the API below."""
+    return FileResponse(STATIC_DIR / "index.html")
+
 
 
 @app.get("/health")
@@ -184,3 +245,41 @@ async def run_agent(
         cost_usd=result.usage.cost_usd,
         tool_calls=[ToolCallOut(**vars(c)) for c in result.tool_calls],
     )
+
+
+@app.get("/tasks", response_model=list[TaskOut], dependencies=[Depends(require_token)])
+async def list_tasks_route(
+    session: Annotated[AsyncSession, Depends(session_dep)],
+    status_: Annotated[str | None, Query(alias="status")] = None,
+    track: str | None = None,
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+) -> list[Task]:
+    if status_ is not None and status_ not in TASK_STATUSES:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"status must be one of {TASK_STATUSES}")
+    if track is not None and track not in TRACKS:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"track must be one of {TRACKS}")
+    query = select(Task)
+    query = query.where(Task.status == status_) if status_ else query.where(Task.status != "done")
+    if track:
+        query = query.where(Task.track == track)
+    query = query.order_by(Task.priority, Task.due_date.is_(None), Task.due_date, Task.id).limit(limit)
+    return list((await session.scalars(query)).all())
+
+
+@app.get("/runs", response_model=list[RunOut], dependencies=[Depends(require_token)])
+async def list_runs(
+    session: Annotated[AsyncSession, Depends(session_dep)],
+    limit: Annotated[int, Query(ge=1, le=200)] = 20,
+) -> list[AgentRun]:
+    query = select(AgentRun).order_by(AgentRun.id.desc()).limit(limit)
+    return list((await session.scalars(query)).all())
+
+
+@app.get("/runs/{run_id}", response_model=RunDetailOut, dependencies=[Depends(require_token)])
+async def get_run(run_id: int, session: Annotated[AsyncSession, Depends(session_dep)]) -> AgentRun:
+    run = await session.scalar(
+        select(AgentRun).where(AgentRun.id == run_id).options(selectinload(AgentRun.tool_calls))
+    )
+    if run is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "No such run.")
+    return run

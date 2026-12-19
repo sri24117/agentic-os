@@ -53,7 +53,8 @@ The loop:
 ## Layout
 
 ```
-app/main.py              FastAPI: /health, /tools, /agent/run
+app/main.py              FastAPI: /, /health, /tools, /tasks, /runs, /agent/run
+app/static/index.html    the web UI
 core/config.py           settings from environment variables
 core/db.py               async SQLAlchemy engine and sessions
 core/models.py           tables
@@ -96,7 +97,13 @@ If you use Claude Code and it warns that its own `/login` is expiring or has end
 `/login` there before going on, or it can switch to the `ant` sign-in and bill that account.
 Set a monthly spend limit in the Anthropic console.
 
-### Try an agent
+### Open the web UI
+
+Go to http://localhost:8000, paste your `APP_API_TOKEN` and press **Connect**. You can chat with
+the hero, see open tasks, and open any past run to see its tool calls, tokens and cost.
+The page is one file, `app/static/index.html`, with no build step.
+
+### Try an agent from the command line
 
 ```bash
 curl -s localhost:8000/agent/run \

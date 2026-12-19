@@ -76,3 +76,50 @@ async def test_model_failure_is_502_and_rolls_back(client, session_factory) -> N
         assert (await s.scalars(select(Task))).all() == []  # the half-finished write was rolled back
         run = (await s.scalars(select(AgentRun))).one()
         assert run.status == "error" and "API timed out" in run.error
+
+
+async def test_ui_page_is_served(client) -> None:
+    r = await client.get("/")
+    assert r.status_code == 200
+    assert "text/html" in r.headers["content-type"]
+    assert "<title>Agentic OS</title>" in r.text
+
+
+async def test_tasks_endpoint_lists_open_tasks_most_urgent_first(client, db) -> None:
+    from datetime import date
+
+    db.add_all(
+        [
+            Task(title="low", track="job", priority=3),
+            Task(title="done one", track="job", priority=1, status="done"),
+            Task(title="urgent later", track="sector", priority=1, due_date=date(2026, 12, 30)),
+            Task(title="urgent soon", track="jyutrix", priority=1, due_date=date(2026, 12, 21)),
+        ]
+    )
+    await db.commit()
+
+    r = await client.get("/tasks", headers=AUTH)
+    assert r.status_code == 200
+    assert [t["title"] for t in r.json()] == ["urgent soon", "urgent later", "low"]
+
+    r = await client.get("/tasks", headers=AUTH, params={"status": "done"})
+    assert [t["title"] for t in r.json()] == ["done one"]
+    r = await client.get("/tasks", headers=AUTH, params={"track": "sector"})
+    assert [t["title"] for t in r.json()] == ["urgent later"]
+    assert (await client.get("/tasks", headers=AUTH, params={"status": "maybe"})).status_code == 422
+    assert (await client.get("/tasks")).status_code == 401
+
+
+async def test_runs_endpoints_show_history_and_tool_calls(client) -> None:
+    app.state.llm_client = FakeClient(
+        response(tool_use_block("tu_1", "list_tasks", {}), stop_reason="tool_use"),
+        response(text_block("Nothing open.")),
+    )
+    run_id = (await client.post("/agent/run", headers=AUTH, json={"message": "what's open?", "agent_name": "hero"})).json()["run_id"]
+
+    runs = (await client.get("/runs", headers=AUTH)).json()
+    assert [(r["id"], r["agent_name"], r["output_text"]) for r in runs] == [(run_id, "hero", "Nothing open.")]
+
+    detail = (await client.get(f"/runs/{run_id}", headers=AUTH)).json()
+    assert [c["tool_name"] for c in detail["tool_calls"]] == ["list_tasks"]
+    assert (await client.get("/runs/999999", headers=AUTH)).status_code == 404

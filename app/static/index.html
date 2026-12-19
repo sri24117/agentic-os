@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agentic OS</title>
+<meta name="claude:search" content="A web console for Agentic OS, a personal agent system. You chat with a hero agent that plans your day and adds tasks, and see open tasks, the tools each answer used, token use and cost per run. It looks like a clean two-column app: chat on the left, tasks and run history on the right.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,400;7..72,600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+ --bg:light-dark(#ffffff,#0f1217);--ink:light-dark(#10131a,#e8eaf0);--soft:light-dark(#5a606c,#9aa1ad);
+ --line:light-dark(#e3e5ea,#262b35);--panel:light-dark(#f6f7f9,#161a21);--red:light-dark(#c1121f,#ff5a63);
+ --blue:light-dark(#0b4f8a,#6fb3ff);--blue-bg:light-dark(#e8f0f8,#13233a);--me:light-dark(#0b4f8a,#1d3d63)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{height:100%}
+body{margin:0;min-height:100%;display:flex;flex-direction:column;background:var(--bg);color:var(--ink);font:16px/1.55 Literata,Georgia,serif;overflow-x:clip}
+button,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+header{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;justify-content:space-between;padding:18px max(4vw,16px);border-bottom:1px solid var(--line)}
+h1{margin:0;font-size:clamp(28px,4vw,40px);line-height:1.05;font-weight:600}
+.sub{margin:4px 0 0;color:var(--soft);font-size:15px}
+.conn{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:4px 12px;border-radius:99px;font-size:14px;border:1px solid var(--line)}
+.pill i{width:9px;height:9px;border-radius:50%;background:var(--soft)}
+.pill.ok i{background:#1f9d55}.pill.bad i{background:var(--red)}.pill.demo i{background:var(--blue)}
+.conn input{width:200px;height:44px;padding:0 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);font-size:16px}
+.btn{height:44px;padding:0 18px;border-radius:8px;border:1px solid var(--blue);background:var(--blue);color:#fff;font-weight:600}
+.btn.ghost{background:transparent;color:var(--blue)}
+.agents{display:flex;flex-wrap:wrap;gap:8px;padding:12px max(4vw,16px);border-bottom:1px solid var(--line);background:var(--panel)}
+.agent{display:flex;gap:8px;align-items:baseline;padding:6px 12px;border-radius:8px;font-size:14px;background:var(--bg);border:1px solid var(--line)}
+.agent b{font-weight:600}.agent span{color:var(--soft)}
+.agent.live{border-color:var(--blue);background:var(--blue-bg)}
+main{flex:1;width:100%;display:grid;grid-template-columns:minmax(0,1fr);max-width:1400px;margin:0 auto}
+@media(min-width:900px){body{height:100%}main{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);min-height:0}}
+.chat{display:flex;flex-direction:column;border-right:1px solid var(--line);min-height:520px}
+.log{flex:1;overflow-y:auto;padding:20px max(3vw,16px);display:flex;flex-direction:column;gap:14px}
+.msg{max-width:46rem;padding:12px 16px;border-radius:12px;white-space:pre-wrap;overflow-wrap:anywhere}
+.msg.me{align-self:flex-end;background:var(--me);color:#fff;border-bottom-right-radius:4px}
+.msg.ai{align-self:flex-start;background:var(--panel);border:1px solid var(--line);border-bottom-left-radius:4px}
+.msg.err{border-color:var(--red);color:var(--red)}
+.meta{margin-top:8px;font-size:13px;color:var(--soft);white-space:normal}
+details{margin-top:6px;font-size:14px;white-space:normal}
+summary{cursor:pointer;color:var(--blue)}
+.call{margin:8px 0 0;padding:8px 10px;border-left:3px solid var(--blue);background:var(--bg);border-radius:4px}
+.call.e{border-color:var(--red)}
+.call code{display:block;font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--soft)}
+.chips{display:flex;flex-wrap:wrap;gap:8px;padding:0 max(3vw,16px) 10px}
+.chip{min-height:44px;padding:6px 14px;border-radius:99px;border:1px solid var(--line);background:var(--bg);font-size:14px}
+form.compose{display:flex;gap:10px;padding:12px max(3vw,16px) 18px;border-top:1px solid var(--line)}
+form.compose textarea{flex:1;min-height:52px;max-height:160px;resize:vertical;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);font-size:16px}
+aside{overflow-y:auto;padding:20px max(3vw,16px);display:flex;flex-direction:column;gap:26px}
+h2{margin:0 0 10px;font-size:20px;font-weight:600;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+h2 small{font-size:13px;font-weight:400;color:var(--soft)}
+.spend{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.spend div{padding:12px;border-radius:10px;background:var(--panel);border:1px solid var(--line)}
+.spend b{display:block;font-size:26px;line-height:1.1;font-weight:600}
+.spend span{font-size:13px;color:var(--soft)}
+ul{list-style:none;margin:0;padding:0}
+.task{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 10px;align-items:baseline;padding:10px 0;border-bottom:1px solid var(--line)}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--soft);transform:translateY(-1px)}
+.p1 .dot{background:var(--red)}.p2 .dot{background:var(--blue)}
+.task .t{font-weight:600}
+.tag{grid-column:2;font-size:13px;color:var(--soft)}
+.due{font-size:13px;color:var(--soft);white-space:nowrap}
+.due.late{color:var(--red);font-weight:600}
+.run{border-bottom:1px solid var(--line)}
+.run button{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;width:100%;min-height:44px;padding:10px 0;border:0;background:none;text-align:left}
+.run .q{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.run .r{font-size:13px;color:var(--soft)}
+.run .c{font-size:14px;text-align:right}
+.run .x{padding:0 0 12px;font-size:14px}
+.empty{color:var(--soft);font-size:15px}
+.note{font-size:13px;color:var(--soft);margin:6px 0 0}
+@media(prefers-reduced-motion:no-preference){.msg{animation:in .18s ease-out}@keyframes in{from{opacity:0;transform:translateY(4px)}}}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Agentic OS</h1>
+    <p class="sub">Your chief of staff and its helpers, on one shared core</p>
+  </div>
+  <div class="conn">
+    <span class="pill" id="state"><i></i><span id="stateText">Checking…</span></span>
+    <input id="token" type="password" placeholder="APP_API_TOKEN" autocomplete="off" aria-label="API token">
+    <button class="btn ghost" id="saveToken" type="button">Connect</button>
+  </div>
+</header>
+
+<nav class="agents" aria-label="Agents">
+  <div class="agent live"><b>Hero</b><span>plans your day · live</span></div>
+  <div class="agent"><b>Content</b><span>Sribuilds posts · week 3</span></div>
+  <div class="agent"><b>Interview coach</b><span>daily question · week 4</span></div>
+  <div class="agent"><b>Marketing</b><span>Jyutrix outreach · week 5</span></div>
+</nav>
+
+<main>
+  <section class="chat" aria-label="Chat with the hero agent">
+    <div class="log" id="log" aria-live="polite"></div>
+    <div class="chips" id="chips"></div>
+    <form class="compose" id="compose">
+      <textarea id="input" placeholder="Ask your hero agent…" rows="2" aria-label="Message"></textarea>
+      <button class="btn" id="send" type="submit">Send</button>
+    </form>
+  </section>
+
+  <aside>
+    <section>
+      <h2>Spend <small id="spendNote">today</small></h2>
+      <div class="spend">
+        <div><b id="costToday">$0.00</b><span>cost today</span></div>
+        <div><b id="runsToday">0</b><span>agent runs</span></div>
+        <div><b id="tokensToday">0</b><span>tokens</span></div>
+      </div>
+    </section>
+    <section>
+      <h2>Open tasks <small id="taskCount"></small></h2>
+      <ul id="tasks"></ul>
+    </section>
+    <section>
+      <h2>Recent runs <small>tap for tool calls</small></h2>
+      <ul id="runs"></ul>
+      <p class="note" id="sampleNote" hidden>Sample data: connect the app to see your own.</p>
+    </section>
+  </aside>
+</main>
+
+<script>
+{
+const DEMO = !!window.AGENTIC_DEMO;
+const $ = id => document.getElementById(id);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const money = v => v == null ? '—' : '$' + Number(v).toFixed(Number(v) < 0.01 && Number(v) > 0 ? 4 : 2);
+const num = n => Number(n || 0).toLocaleString('en-IN');
+const localDate = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const fmtDue = s => { if (!s) return ''; const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }); };
+const fmtTime = iso => new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+const trackName = { job: 'Job', sribuilds: 'Sribuilds', jyutrix: 'Jyutrix', sector: 'SEctOr', clinic: 'Clinic', personal: 'Personal' };
+
+let token = '';
+try { token = localStorage.getItem('agentic-os-token') || ''; } catch {}
+$('token').value = token;
+
+/* ---------- sample data for the preview (DEMO mode only) ---------- */
+const now = new Date();
+const ago = min => new Date(now - min * 60000).toISOString();
+const plusDays = n => { const d = new Date(); d.setDate(d.getDate() + n); return localDate(d); };
+const demo = {
+  nextTask: 6, nextRun: 4,
+  tasks: [
+    { id: 1, title: 'Review blocked items on the SEctOr team sheet', track: 'sector', status: 'todo', priority: 1, due_date: plusDays(0) },
+    { id: 2, title: 'Build the Telegram bot locked to my user ID', track: 'job', status: 'doing', priority: 1, due_date: plusDays(4) },
+    { id: 3, title: 'Record a Sribuilds post about the agent loop', track: 'sribuilds', status: 'todo', priority: 2, due_date: plusDays(1) },
+    { id: 4, title: 'Draft first messages to 5 clinics in Hyderabad', track: 'jyutrix', status: 'todo', priority: 2, due_date: plusDays(3) },
+    { id: 5, title: 'Practise: explain FastAPI dependency injection', track: 'job', status: 'todo', priority: 3, due_date: null },
+  ],
+  runs: [
+    { id: 3, agent_name: 'hero', model: 'claude-sonnet-5-5', status: 'done', input_text: 'What should I focus on tomorrow?', turns: 2, input_tokens: 1840, output_tokens: 312, cost_usd: 0.0068, started_at: ago(95),
+      tool_calls: [{ turn: 1, tool_name: 'list_tasks', input: {}, output: '{"count": 5, "tasks": [...]}', is_error: false, duration_ms: 14 }] },
+    { id: 2, agent_name: 'hero', model: 'claude-sonnet-5-5', status: 'done', input_text: 'Remind me to record a Sribuilds post on Sunday', turns: 2, input_tokens: 1510, output_tokens: 190, cost_usd: 0.0049, started_at: ago(240),
+      tool_calls: [{ turn: 1, tool_name: 'add_task', input: { title: 'Record a Sribuilds post about the agent loop', track: 'sribuilds' }, output: '{"id": 3, "status": "todo"}', is_error: false, duration_ms: 21 }] },
+    { id: 1, agent_name: 'core', model: 'claude-sonnet-5-5', status: 'done', input_text: 'hello', turns: 1, input_tokens: 420, output_tokens: 38, cost_usd: 0.0012, started_at: ago(26 * 60), tool_calls: [] },
+  ],
+};
+
+function demoReply(message) {
+  const m = message.toLowerCase();
+  const calls = [];
+  let text;
+  const add = m.match(/(?:add|remind me to|task[:\s])\s*(?:a task[:\s]*)?(.+)/i);
+  if (add && /add|remind|task/.test(m)) {
+    const title = add[1].replace(/^(to|a task to)\s+/i, '').replace(/[.?!]+$/, '').trim();
+    const t = { id: demo.nextTask++, title: title[0].toUpperCase() + title.slice(1), track: /post|reel|sribuilds/.test(m) ? 'sribuilds' : /clinic|ngo|lead|jyutrix/.test(m) ? 'jyutrix' : 'job', status: 'todo', priority: 2, due_date: null };
+    demo.tasks.push(t);
+    calls.push({ turn: 1, name: 'add_task', input: { title: t.title, track: t.track }, output: JSON.stringify({ id: t.id, status: 'todo' }), is_error: false, duration_ms: 19 });
+    text = `Added "${t.title}" to your ${trackName[t.track]} list. You now have ${demo.tasks.length} open tasks.`;
+  } else {
+    const open = [...demo.tasks].sort((a, b) => a.priority - b.priority);
+    calls.push({ turn: 1, name: 'list_tasks', input: {}, output: JSON.stringify({ count: open.length }), is_error: false, duration_ms: 12 });
+    text = `Here's a plan for today:\n\n1. ${open[0].title}. It's high priority and due today.\n2. ${open[1].title}. Give it your 1-hour evening slot.\n3. ${open[2].title}, if you have energy left.\n\nEverything else can wait until tomorrow.`;
+  }
+  const inTok = 1200 + Math.round(Math.random() * 600), outTok = 120 + Math.round(Math.random() * 200);
+  const cost = (inTok * 2 + outTok * 10) / 1e6;
+  demo.runs.unshift({ id: demo.nextRun++, agent_name: 'hero', model: 'claude-sonnet-5-5', status: 'done', input_text: message, turns: 2, input_tokens: inTok, output_tokens: outTok, cost_usd: cost, started_at: new Date().toISOString(),
+    tool_calls: calls.map(c => ({ turn: c.turn, tool_name: c.name, input: c.input, output: c.output, is_error: c.is_error, duration_ms: c.duration_ms })) });
+  return { text, stop_reason: 'end_turn', turns: 2, input_tokens: inTok, output_tokens: outTok, cost_usd: cost, tool_calls: calls };
+}
+
+/* ---------- API ---------- */
+async function api(path, opts = {}) {
+  if (DEMO) {
+    await new Promise(r => setTimeout(r, path === '/agent/run' ? 700 : 60));
+    if (path === '/health') return { status: 'ok' };
+    if (path.startsWith('/tasks')) return demo.tasks.filter(t => t.status !== 'done');
+    if (path === '/runs/' + path.split('/')[2]) return demo.runs.find(r => r.id === Number(path.split('/')[2]));
+    if (path.startsWith('/runs')) return demo.runs;
+    if (path === '/agent/run') return demoReply(JSON.parse(opts.body).message);
+  }
+  const res = await fetch(path, { ...opts, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}), ...(opts.headers || {}) } });
+  if (!res.ok) {
+    let detail = res.statusText;
+    try { detail = (await res.json()).detail || detail; } catch {}
+    const err = new Error(typeof detail === 'string' ? detail : JSON.stringify(detail));
+    err.status = res.status;
+    throw err;
+  }
+  return res.json();
+}
+
+function setState(kind, text) {
+  $('state').className = 'pill ' + kind;
+  $('stateText').textContent = text;
+}
+
+/* ---------- rendering ---------- */
+function renderTasks(tasks) {
+  const today = localDate();
+  $('taskCount').textContent = tasks.length ? `${tasks.length} open` : '';
+  $('tasks').innerHTML = tasks.length ? tasks.map(t => `
+    <li class="task p${esc(t.priority)}">
+      <span class="dot" aria-label="priority ${esc(t.priority)}"></span>
+      <span class="t">${esc(t.title)}</span>
+      <span class="due ${t.due_date && t.due_date <= today ? 'late' : ''}">${t.due_date ? (t.due_date === today ? 'Today' : t.due_date < today ? 'Overdue' : esc(fmtDue(t.due_date))) : ''}</span>
+      <span class="tag">${esc(trackName[t.track] || t.track)}${t.status === 'doing' ? ' · in progress' : t.status === 'blocked' ? ' · blocked' : ''}</span>
+    </li>`).join('') : '<li class="empty">No open tasks. Ask the hero to add one.</li>';
+}
+
+function renderRuns(runs) {
+  const today = localDate();
+  const todays = runs.filter(r => localDate(new Date(r.started_at)) === today);
+  $('costToday').textContent = money(todays.reduce((s, r) => s + Number(r.cost_usd || 0), 0));
+  $('runsToday').textContent = num(todays.length);
+  $('tokensToday').textContent = num(todays.reduce((s, r) => s + r.input_tokens + r.output_tokens, 0));
+  $('runs').innerHTML = runs.length ? runs.map(r => `
+    <li class="run" data-id="${esc(r.id)}">
+      <button type="button" aria-expanded="false">
+        <span class="q">${esc(r.input_text)}</span>
+        <span class="c">${esc(money(r.cost_usd))}</span>
+        <span class="r">${esc(r.agent_name)} · ${esc(fmtTime(r.started_at))} · ${esc(r.turns)} turns${r.status === 'error' ? ' · failed' : ''}</span>
+      </button>
+      <div class="x" hidden></div>
+    </li>`).join('') : '<li class="empty">No runs yet.</li>';
+}
+
+function callsHtml(calls) {
+  return calls.map(c => `
+    <div class="call ${c.is_error ? 'e' : ''}">
+      <b>${esc(c.name || c.tool_name)}</b> · turn ${esc(c.turn)} · ${esc(c.duration_ms)} ms${c.is_error ? ' · error' : ''}
+      <code>in: ${esc(JSON.stringify(c.input))}</code>
+      <code>out: ${esc(c.output)}</code>
+    </div>`).join('');
+}
+
+function addMsg(kind, text, extra = '') {
+  const el = document.createElement('div');
+  el.className = 'msg ' + kind;
+  el.textContent = text;
+  if (extra) el.insertAdjacentHTML('beforeend', extra);
+  $('log').appendChild(el);
+  $('log').scrollTop = $('log').scrollHeight;
+  return el;
+}
+
+async function refresh() {
+  try {
+    const [tasks, runs] = await Promise.all([api('/tasks'), api('/runs')]);
+    renderTasks(tasks);
+    renderRuns(runs);
+    setState(DEMO ? 'demo' : 'ok', DEMO ? 'Preview with sample data' : 'Connected');
+  } catch (e) {
+    if (e.status === 401) setState('bad', 'Enter your API token');
+    else if (e.status === 503) setState('bad', 'Set APP_API_TOKEN on the server');
+    else setState('bad', 'Can\'t reach the API');
+    renderTasks([]); renderRuns([]);
+  }
+}
+
+/* ---------- events ---------- */
+const prompts = ['What should I focus on today?', 'Add a task to draft outreach for 3 NGOs', 'List my Sribuilds tasks'];
+$('chips').innerHTML = prompts.map((p, i) => `<button type="button" class="chip" data-i="${i}">${esc(p)}</button>`).join('');
+$('chips').addEventListener('click', e => { const b = e.target.closest('.chip'); if (b) { $('input').value = prompts[b.dataset.i]; $('compose').requestSubmit(); } });
+
+$('compose').addEventListener('submit', async e => {
+  e.preventDefault();
+  const message = $('input').value.trim();
+  if (!message) return;
+  $('input').value = '';
+  addMsg('me', message);
+  const wait = addMsg('ai', 'Thinking…');
+  $('send').disabled = true;
+  try {
+    const r = await api('/agent/run', { method: 'POST', body: JSON.stringify({ message, agent_name: 'hero' }) });
+    wait.remove();
+    const n = r.tool_calls.length;
+    const meta = `<div class="meta">${n} tool call${n === 1 ? '' : 's'} · ${esc(num(r.input_tokens + r.output_tokens))} tokens · ${esc(money(r.cost_usd))}${r.stop_reason !== 'end_turn' ? ' · stopped: ' + esc(r.stop_reason) : ''}</div>` +
+      (n ? `<details><summary>Show tool calls</summary>${callsHtml(r.tool_calls)}</details>` : '');
+    addMsg('ai', r.text || '(no text)', meta);
+    refresh();
+  } catch (err) {
+    wait.remove();
+    addMsg('ai err', 'That didn\'t work: ' + err.message);
+  } finally {
+    $('send').disabled = false;
+    $('input').focus();
+  }
+});
+
+$('input').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('compose').requestSubmit(); } });
+
+$('runs').addEventListener('click', async e => {
+  const btn = e.target.closest('.run button');
+  if (!btn) return;
+  const li = btn.parentElement, box = li.querySelector('.x');
+  const open = btn.getAttribute('aria-expanded') === 'true';
+  btn.setAttribute('aria-expanded', String(!open));
+  box.hidden = open;
+  if (open || box.dataset.loaded) return;
+  box.textContent = 'Loading…';
+  try {
+    const run = await api('/runs/' + li.dataset.id);
+    box.innerHTML = (run.output_text ? `<p style="margin:0 0 6px;white-space:pre-wrap">${esc(run.output_text)}</p>` : '') +
+      (run.tool_calls.length ? callsHtml(run.tool_calls) : '<span class="empty">No tool calls in this run.</span>') +
+      (run.error ? `<p style="color:var(--red)">${esc(run.error)}</p>` : '');
+    box.dataset.loaded = '1';
+  } catch (err) { box.textContent = 'Couldn\'t load this run: ' + err.message; }
+});
+
+$('saveToken').addEventListener('click', () => {
+  token = $('token').value.trim();
+  try { localStorage.setItem('agentic-os-token', token); } catch {}
+  refresh();
+});
+
+if (DEMO) {
+  $('token').hidden = true; $('saveToken').hidden = true; $('sampleNote').hidden = false;
+  $('spendNote').textContent = 'today · sample';
+}
+addMsg('ai', DEMO
+  ? 'Hi Srikanth. I can plan your day from your task list and add new tasks. Try one of the prompts below.\n\nThis preview runs on sample data, so nothing here reaches Claude or your database.'
+  : 'Hi Srikanth. I can plan your day from your task list and add new tasks. What do you need?');
+refresh();
+}
+</script>
+</body>
+</html>
